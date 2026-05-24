@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Image Detector</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+    * { font-family: 'Inter', sans-serif; }
+
+    body {
+      background: #0f0f13;
+      min-height: 100vh;
+    }
+
+    .drop-zone {
+      border: 2px dashed #2d2d3d;
+      transition: all 0.2s ease;
+    }
+    .drop-zone.dragover {
+      border-color: #6366f1;
+      background: rgba(99, 102, 241, 0.05);
+    }
+
+    .gradient-text {
+      background: linear-gradient(135deg, #6366f1, #a78bfa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .card {
+      background: #16161f;
+      border: 1px solid #1e1e2e;
+    }
+
+    .bar-fill {
+      transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .spinner {
+      border: 3px solid #1e1e2e;
+      border-top-color: #6366f1;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .verdict-ai {
+      background: linear-gradient(135deg, rgba(239,68,68,0.15), rgba(239,68,68,0.05));
+      border-color: rgba(239,68,68,0.3);
+    }
+
+    .verdict-human {
+      background: linear-gradient(135deg, rgba(34,197,94,0.15), rgba(34,197,94,0.05));
+      border-color: rgba(34,197,94,0.3);
+    }
+
+    .verdict-unknown {
+      background: linear-gradient(135deg, rgba(234,179,8,0.15), rgba(234,179,8,0.05));
+      border-color: rgba(234,179,8,0.3);
+    }
+
+    .pulse-dot {
+      animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .fade-in {
+      animation: fadeIn 0.4s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    input[type="file"] { display: none; }
+
+    .image-preview {
+      max-height: 280px;
+      object-fit: contain;
+    }
+
+    .gauge-circle {
+      transition: stroke-dashoffset 1.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center p-6">
+
+  <div class="w-full max-w-2xl">
+    <!-- Header -->
+    <div class="text-center mb-10">
+      <div class="flex items-center justify-center gap-2 mb-3">
+        <svg class="w-8 h-8 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path stroke-linecap="round" stroke-linejoin="round"
+            d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.964-7.178z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+        <h1 class="text-3xl font-bold text-white">AI Image <span class="gradient-text">Detector</span></h1>
+      </div>
+      <p class="text-gray-500 text-sm">Загрузите изображение, чтобы определить — реальное оно или создано AI</p>
+    </div>
+
+    <!-- Upload Card -->
+    <div class="card rounded-2xl p-6 mb-4" id="uploadCard">
+      <div
+        class="drop-zone rounded-xl p-10 text-center cursor-pointer"
+        id="dropZone"
+        onclick="document.getElementById('fileInput').click()"
+      >
+        <input type="file" id="fileInput" accept="image/*" />
+        <div id="dropContent">
+          <div class="w-14 h-14 rounded-full bg-indigo-500/10 flex items-center justify-center mx-auto mb-4">
+            <svg class="w-7 h-7 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+            </svg>
+          </div>
+          <p class="text-gray-300 font-medium mb-1">Перетащите изображение сюда</p>
+          <p class="text-gray-600 text-sm">или нажмите для выбора файла</p>
+          <p class="text-gray-700 text-xs mt-3">PNG, JPG, WEBP, GIF · Максимум 10MB</p>
+        </div>
+
+        <!-- Preview inside drop zone -->
+        <div id="previewContainer" class="hidden">
+          <img id="imagePreview" class="image-preview mx-auto rounded-lg shadow-lg" alt="Preview" />
+          <p id="fileName" class="text-gray-500 text-sm mt-3"></p>
+        </div>
+      </div>
+
+      <!-- Analyze Button -->
+      <button
+        id="analyzeBtn"
+        class="w-full mt-4 py-3 px-6 rounded-xl font-semibold text-white hidden
+               bg-indigo-600 hover:bg-indigo-500 active:scale-95
+               transition-all duration-150 flex items-center justify-center gap-2"
+        onclick="analyzeImage()"
+      >
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+        </svg>
+        Проверить изображение
+      </button>
+    </div>
+
+    <!-- Loading -->
+    <div id="loadingCard" class="card rounded-2xl p-8 mb-4 hidden fade-in">
+      <div class="flex flex-col items-center gap-4">
+        <div class="spinner w-10 h-10 rounded-full"></div>
+        <p class="text-gray-400 font-medium">Анализируем изображение...</p>
+        <p class="text-gray-600 text-sm">Это займёт несколько секунд</p>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div id="resultsCard" class="hidden fade-in">
+      <div id="verdictBanner" class="card rounded-2xl p-6 mb-4 border">
+        <div class="flex items-center gap-4">
+          <div id="verdictIcon" class="w-14 h-14 rounded-full flex items-center justify-center flex-shrink-0"></div>
+          <div>
+            <p class="text-gray-500 text-sm mb-1">Вердикт</p>
+            <p id="verdictText" class="text-2xl font-bold text-white"></p>
+            <p id="verdictSub" class="text-sm mt-0.5"></p>
+          </div>
+
+          <!-- Gauge -->
+          <div class="ml-auto">
+            <svg width="90" height="90" viewBox="0 0 90 90">
+              <circle cx="45" cy="45" r="36" fill="none" stroke="#1e1e2e" stroke-width="8"/>
+              <circle id="gaugeCircle" cx="45" cy="45" r="36" fill="none" stroke-width="8"
+                stroke-linecap="round" stroke-dasharray="226" stroke-dashoffset="226"
+                transform="rotate(-90 45 45)" class="gauge-circle"/>
+              <text x="45" y="50" text-anchor="middle" class="text-sm font-bold" fill="white"
+                style="font-size:14px;font-weight:700;" id="gaugeText">0%</text>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bars -->
+      <div class="card rounded-2xl p-6 mb-4 border border-transparent">
+        <h3 class="text-gray-400 text-sm font-medium mb-5 uppercase tracking-wider">Детали анализа</h3>
+
+        <div class="mb-5">
+          <div class="flex justify-between items-center mb-2">
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full bg-red-500 pulse-dot"></div>
+              <span class="text-gray-300 text-sm font-medium">AI-сгенерированное</span>
+            </div>
+            <span id="aiPct" class="text-red-400 font-bold text-lg">0%</span>
+          </div>
+          <div class="h-3 bg-gray-800 rounded-full overflow-hidden">
+            <div id="aiBar" class="h-full bg-gradient-to-r from-red-600 to-red-400 rounded-full bar-fill" style="width:0%"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex justify-between items-center mb-2">
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full bg-emerald-500 pulse-dot"></div>
+              <span class="text-gray-300 text-sm font-medium">Реальное фото</span>
+            </div>
+            <span id="realPct" class="text-emerald-400 font-bold text-lg">0%</span>
+          </div>
+          <div class="h-3 bg-gray-800 rounded-full overflow-hidden">
+            <div id="realBar" class="h-full bg-gradient-to-r from-emerald-600 to-emerald-400 rounded-full bar-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- New analysis button -->
+      <button
+        onclick="resetApp()"
+        class="w-full py-3 px-6 rounded-xl font-semibold text-gray-400 border border-gray-800
+               hover:border-gray-600 hover:text-gray-200 active:scale-95
+               transition-all duration-150"
+      >
+        Проверить другое изображение
+      </button>
+    </div>
+
+    <!-- Error -->
+    <div id="errorCard" class="card rounded-2xl p-6 mb-4 border border-red-900/50 bg-red-950/20 hidden fade-in">
+      <div class="flex items-start gap-3">
+        <svg class="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round"
+            d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+        </svg>
+        <div>
+          <p class="text-red-300 font-medium mb-1">Ошибка</p>
+          <p id="errorText" class="text-red-400/80 text-sm"></p>
+        </div>
+      </div>
+      <button onclick="resetApp()" class="mt-4 text-sm text-gray-500 hover:text-gray-300 transition-colors">
+        ← Попробовать снова
+      </button>
+    </div>
+
+    <p class="text-center text-gray-700 text-xs mt-6">
+      Powered by <a href="https://aiornot.com" target="_blank" class="text-indigo-600 hover:text-indigo-400">AI or Not API</a>
+    </p>
+  </div>
+
+  <script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    let selectedFile = null;
+
+    // Drag & drop
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file && file.type.startsWith('image/')) handleFile(file);
+    });
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) handleFile(fileInput.files[0]);
+    });
+
+    function handleFile(file) {
+      selectedFile = file;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('dropContent').classList.add('hidden');
+        document.getElementById('previewContainer').classList.remove('hidden');
+        document.getElementById('imagePreview').src = e.target.result;
+        document.getElementById('fileName').textContent = file.name + ' · ' + formatSize(file.size);
+        document.getElementById('analyzeBtn').classList.remove('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function formatSize(bytes) {
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' KB';
+      return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+    }
+
+    async function analyzeImage() {
+      if (!selectedFile) return;
+
+      hide('uploadCard');
+      show('loadingCard');
+      hide('resultsCard');
+      hide('errorCard');
+
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      try {
+        const res = await fetch('/api/analyze', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (!res.ok) {
+          showError(data.detail || 'Что-то пошло не так');
+          return;
+        }
+
+        showResults(data);
+      } catch (err) {
+        showError('Не удалось подключиться к серверу. Убедитесь, что бекенд запущен.');
+      }
+    }
+
+    function showResults(data) {
+      hide('loadingCard');
+      show('resultsCard');
+
+      const isAI = data.verdict === 'ai';
+      const isHuman = data.verdict === 'human';
+      const banner = document.getElementById('verdictBanner');
+      const icon = document.getElementById('verdictIcon');
+      const text = document.getElementById('verdictText');
+      const sub = document.getElementById('verdictSub');
+      const gauge = document.getElementById('gaugeCircle');
+      const gaugeText = document.getElementById('gaugeText');
+
+      banner.className = banner.className.replace(/verdict-\w+/, '');
+      if (isAI) {
+        banner.classList.add('verdict-ai');
+        icon.innerHTML = `<svg class="w-7 h-7 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 3.104v5.714a2.25 2.25 0 01-.659 1.591L5 14.5M9.75 3.104c-.251.023-.501.05-.75.082m.75-.082a24.301 24.301 0 014.5 0m0 0v5.714c0 .597.237 1.17.659 1.591L19.8 15.3M14.25 3.104c.251.023.501.05.75.082M19.8 15.3l-1.57.393A9.065 9.065 0 0112 15a9.065 9.065 0 00-6.23-.693L5 14.5m14.8.8l1.402 1.402c1 1 .28 2.703-1.13 2.703H4.929c-1.41 0-2.13-1.703-1.13-2.703L5 14.5" /></svg>`;
+        text.textContent = 'AI-сгенерированное';
+        text.className = 'text-2xl font-bold text-red-400';
+        sub.textContent = `Уверенность: ${data.ai_percentage}%`;
+        sub.className = 'text-sm text-red-400/70 mt-0.5';
+        gauge.setAttribute('stroke', '#f87171');
+        setGauge(gauge, gaugeText, data.ai_percentage);
+      } else if (isHuman) {
+        banner.classList.add('verdict-human');
+        icon.innerHTML = `<svg class="w-7 h-7 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" /></svg>`;
+        text.textContent = 'Реальное фото';
+        text.className = 'text-2xl font-bold text-emerald-400';
+        sub.textContent = `Уверенность: ${data.real_percentage}%`;
+        sub.className = 'text-sm text-emerald-400/70 mt-0.5';
+        gauge.setAttribute('stroke', '#34d399');
+        setGauge(gauge, gaugeText, data.real_percentage);
+      } else {
+        banner.classList.add('verdict-unknown');
+        icon.innerHTML = `<svg class="w-7 h-7 text-yellow-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z" /></svg>`;
+        text.textContent = 'Неопределено';
+        text.className = 'text-2xl font-bold text-yellow-400';
+        sub.textContent = 'Не удалось установить с уверенностью';
+        sub.className = 'text-sm text-yellow-400/70 mt-0.5';
+        gauge.setAttribute('stroke', '#fbbf24');
+        setGauge(gauge, gaugeText, 50);
+      }
+
+      // Bars with animation delay
+      setTimeout(() => {
+        document.getElementById('aiPct').textContent = data.ai_percentage + '%';
+        document.getElementById('realPct').textContent = data.real_percentage + '%';
+        document.getElementById('aiBar').style.width = data.ai_percentage + '%';
+        document.getElementById('realBar').style.width = data.real_percentage + '%';
+      }, 100);
+    }
+
+    function setGauge(circle, label, pct) {
+      const circumference = 226;
+      const offset = circumference - (pct / 100) * circumference;
+      setTimeout(() => {
+        circle.style.strokeDashoffset = offset;
+        label.textContent = pct + '%';
+      }, 150);
+    }
+
+    function showError(msg) {
+      hide('loadingCard');
+      show('uploadCard');
+      show('errorCard');
+      document.getElementById('errorText').textContent = msg;
+    }
+
+    function resetApp() {
+      selectedFile = null;
+      fileInput.value = '';
+      document.getElementById('dropContent').classList.remove('hidden');
+      document.getElementById('previewContainer').classList.add('hidden');
+      document.getElementById('analyzeBtn').classList.add('hidden');
+      document.getElementById('aiBar').style.width = '0%';
+      document.getElementById('realBar').style.width = '0%';
+      document.getElementById('gaugeCircle').style.strokeDashoffset = '226';
+      hide('resultsCard');
+      hide('errorCard');
+      hide('loadingCard');
+      show('uploadCard');
+    }
+
+    function show(id) { document.getElementById(id).classList.remove('hidden'); }
+    function hide(id) { document.getElementById(id).classList.add('hidden'); }
+  </script>
+</body>
+</html>
